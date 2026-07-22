@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>Solar Aviação</title>
+
+<!-- Pré-conexão com os servidores do Google Fonts para acelerar o carregamento das fontes -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Fontes usadas no painel: Orbitron (títulos/estilo HUD) e Rajdhani (texto geral) -->
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
+<style>
+
+/* =========================================================
+   VARIÁVEIS GLOBAIS (paleta de cores do tema "HUD sci-fi")
+   ========================================================= */
+:root{
+
+    --bg:#03050a;                    /* cor de fundo base, quase preto */
+    --grid:rgba(0,220,255,.05);      /* cor das linhas da grade de fundo */
+    --panel:rgba(9,20,32,.55);       /* fundo semitransparente do painel principal */
+    --panel-border:rgba(0,225,255,.25); /* borda do painel */
+    --cyan:#00e5ff;                  /* cor de destaque principal (ciano) */
+    --violet:#a259ff;                /* cor de destaque secundária (violeta) */
+    --text:#eaf6ff;                  /* cor padrão do texto */
+    --muted:#5c7c93;                 /* cor de texto secundário/apagado */
+
+    /* cores associadas a cada status de voo (Embarque=azul, Em Voo=branco, Concluído=verde, Cancelado=vermelho) */
+    --embarque:#3aa8ff;
+    --emvoo:#ffffff;
+    --concluida:#2fe37a;
+    --cancelado:#ff4d4d;
+    --atrasado:#ffc93c;
+
+}
+
+/* reset básico: remove margens/paddings padrão e usa box-sizing consistente */
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+/* tamanho de fonte "fluido": cresce/diminui conforme o viewport, entre 14px e 22px */
+html{
+    font-size:clamp(14px, 1vw + 0.5vh, 22px);
+}
+
+body{
+
+    /* fundo composto por dois brilhos radiais (ciano no topo, violeta no canto) + cor sólida base */
+    background:
+        radial-gradient(ellipse 1200px 600px at 50% 0%, rgba(0,180,255,.10), transparent 60%),
+        radial-gradient(ellipse 900px 500px at 90% 90%, rgba(162,89,255,.08), transparent 60%),
+        var(--bg);
+    background-attachment:fixed;     /* fundo fixo, não rola com a página */
+    color:var(--text);
+    font-family:'Rajdhani',sans-serif;
+    min-height:100vh;
+    padding-bottom:clamp(60px, 8vh, 90px); /* espaço reservado para o footer fixo */
+    position:relative;
+    overflow-x:hidden;
+
+}
+
+/* grade sutil de fundo, como um HUD */
+body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    /* duas linhas de gradiente (uma horizontal, uma vertical) formando uma grade quadriculada */
+    background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:48px 48px;       /* tamanho de cada célula da grade */
+    /* máscara que esmaece a grade nas bordas, deixando-a mais visível no topo/centro */
+    mask-image:radial-gradient(ellipse 80% 60% at 50% 20%, #000 30%, transparent 90%);
+    pointer-events:none;             /* não intercepta cliques */
+    z-index:0;
+}
+
+/* ================= HEADER ================= */
+
+header{
+
+    position:relative;
+    z-index:2;
+
+    display:flex;
+    justify-content:space-between;   /* título de um lado, relógio do outro */
+    align-items:center;
+    flex-wrap:wrap;                  /* quebra em telas pequenas */
+    gap:10px;
+
+    padding:clamp(18px,2.6vh,26px) clamp(20px,4vw,48px);
+
+    border-bottom:1px solid rgba(0,225,255,.15);
+    background:linear-gradient(180deg, rgba(0,180,255,.06), transparent);
+
+}
+
+.titulo{
+    display:flex;
+    align-items:center;
+    gap:clamp(10px,1vw,16px);
+}
+
+/* ícone do avião no cabeçalho */
+.titulo .icone{
+    font-size:clamp(20px,2vw + 0.5rem,30px);
+    color:var(--cyan);
+    filter:drop-shadow(0 0 10px rgba(0,229,255,.7)); /* brilho neon ao redor do ícone */
+}
+
+header h1{
+
+    font-family:'Orbitron',sans-serif;
+    font-weight:700;
+    font-size:clamp(20px, 2.4vw + 0.8rem, 34px);
+    letter-spacing:5px;
+    text-transform:uppercase;
+    color:var(--text);
+    text-shadow:0 0 18px rgba(0,229,255,.35); /* brilho suave no texto do título */
+
+}
+
+/* parte do título em destaque ("de Voos"), com gradiente ciano->violeta aplicado ao texto */
+header h1 span{
+    background:linear-gradient(90deg, var(--cyan), var(--violet));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;               /* torna o texto "transparente" para revelar o gradiente de fundo */
+}
+
+/* bolinha pulsante que indica "ao vivo" ao lado do título */
+.pulso{
+    display:inline-block;
+    width:9px;height:9px;
+    border-radius:50%;
+    background:var(--embarque);
+    box-shadow:0 0 10px var(--embarque);
+    margin-left:14px;
+    animation:pulso 1.8s ease-in-out infinite;
+    vertical-align:middle;
+}
+
+/* animação de "pulso": aumenta/diminui opacidade e escala em loop */
+@keyframes pulso{
+    0%,100%{ opacity:1; transform:scale(1); }
+    50%{ opacity:.35; transform:scale(.7); }
+}
+
+#relogio{
+    text-align:right;
+    font-family:'Orbitron',sans-serif;
+}
+
+#hora{
+
+    font-size:clamp(20px, 2vw + 0.9rem, 34px);
+    font-weight:700;
+    color:var(--cyan);
+    letter-spacing:2px;
+    text-shadow:0 0 16px rgba(0,229,255,.45);
+
+}
+
+#dataAtual{
+
+    font-family:'Rajdhani',sans-serif;
+    font-size:clamp(12px, 1vw + 0.4rem, 16px);
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:3px;
+    font-weight:600;
+
+}
+
+/* ================= PAINEL / TABELA ================= */
+
+main{
+
+    position:relative;
+    z-index:2;
+    padding:clamp(20px,3vw,40px);
+    overflow-x:auto;                 /* permite rolagem horizontal em telas estreitas */
+
+}
+
+/* "moldura" é o cartão/painel de vidro que envolve a tabela */
+.moldura{
+
+    max-width:1700px;
+    margin:0 auto;
+    position:relative;
+
+    background:var(--panel);
+    backdrop-filter:blur(14px);          /* efeito de vidro fosco (glassmorphism) */
+    -webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--panel-border);
+    border-radius:16px;
+    box-shadow:
+        0 0 0 1px rgba(0,229,255,.05),
+        0 20px 60px rgba(0,0,0,.55),
+        inset 0 0 40px rgba(0,180,255,.04); /* brilho interno sutil */
+
+    padding:clamp(6px,1vw,14px);
+    overflow:hidden;
+
+}
+
+/* cantos estilo mira/HUD — pequenos "L" nos 4 cantos da moldura */
+.moldura .canto{
+    position:absolute;
+    width:22px;height:22px;
+    border:2px solid var(--cyan);
+    opacity:.75;
+    filter:drop-shadow(0 0 6px rgba(0,229,255,.6));
+    z-index:3;
+}
+
+/* cada canto usa apenas duas bordas visíveis (formando o "L") e arredonda o canto externo correspondente */
+.canto.tl{ top:-1px; left:-1px; border-right:none; border-bottom:none; border-radius:16px 0 0 0; }
+.canto.tr{ top:-1px; right:-1px; border-left:none; border-bottom:none; border-radius:0 16px 0 0; }
+.canto.bl{ bottom:-1px; left:-1px; border-right:none; border-top:none; border-radius:0 0 0 16px; }
+.canto.br{ bottom:-1px; right:-1px; border-left:none; border-top:none; border-radius:0 0 16px 0; }
+
+/* varredura luminosa sutil, atravessa o painel de cima para baixo continuamente */
+.moldura .scan{
+    position:absolute;
+    left:0; right:0;
+    height:120px;
+    top:-120px;
+    background:linear-gradient(180deg, transparent, rgba(0,229,255,.06), transparent);
+    animation:scan 7s linear infinite;
+    pointer-events:none;
+    z-index:1;
+}
+
+/* a barra de brilho começa acima do painel (-120px) e desce até sair por baixo (100%) */
+@keyframes scan{
+    0%{ top:-120px; }
+    100%{ top:100%; }
+}
+
+table{
+
+    width:100%;
+    border-collapse:separate;
+    border-spacing:0 8px;            /* espaçamento vertical entre linhas (dá efeito de "cards" separados) */
+    min-width:900px;                 /* largura mínima para não espremer demais as colunas */
+    position:relative;
+    z-index:2;
+
+}
+
+thead th{
+
+    font-family:'Orbitron',sans-serif;
+    background:transparent;
+    color:var(--muted);
+    padding:clamp(8px,1.2vw,14px) clamp(12px,1.6vw,20px);
+    font-size:clamp(10px, 0.6vw + 0.35rem, 13px);
+    letter-spacing:2px;
+    text-transform:uppercase;
+    text-align:center;
+    font-weight:500;
+    border-bottom:1px solid rgba(0,225,255,.15);
+    white-space:nowrap;
+
+}
+
+/* cada linha do corpo da tabela funciona como um "card" com fundo em gradiente leve */
+tbody tr{
+
+    background:linear-gradient(90deg, rgba(0,180,255,.06), rgba(255,255,255,.02) 40%);
+    box-shadow:inset 0 0 0 1px rgba(0,225,255,.08); /* borda fina simulada via inset shadow */
+    transition:.25s;
+
+}
+
+/* destaque ao passar o mouse sobre a linha */
+tbody tr:hover{
+
+    background:linear-gradient(90deg, rgba(0,229,255,.14), rgba(162,89,255,.06) 60%);
+    box-shadow:inset 0 0 0 1px rgba(0,229,255,.35);
+
+}
+
+/* voo atrasado: toda a linha fica amarela */
+tbody tr.atrasado{
+    background:linear-gradient(90deg, rgba(255,201,60,.16), rgba(255,201,60,.04) 60%);
+    box-shadow:inset 0 0 0 1px rgba(255,201,60,.45);
+}
+
+/* texto das células também muda para amarelo quando o voo está atrasado */
+tbody tr.atrasado td{
+    color:var(--atrasado);
+}
+
+tbody tr.atrasado:hover{
+    background:linear-gradient(90deg, rgba(255,201,60,.22), rgba(255,201,60,.08) 60%);
+    box-shadow:inset 0 0 0 1px rgba(255,201,60,.6);
+}
+
+td{
+
+    padding:clamp(10px,1.4vw,18px) clamp(10px,1.4vw,18px);
+    text-align:center;
+    font-size:clamp(13px, 0.85vw + 0.5rem, 18px);
+    font-weight:600;
+    letter-spacing:.5px;
+    color:var(--text);
+    white-space:nowrap;
+
+}
+
+/* primeira coluna (Aeronave) usa a fonte Orbitron para destacar, e arredonda o canto esquerdo do "card" */
+td:first-child{
+    border-radius:8px 0 0 8px;
+    font-family:'Orbitron',sans-serif;
+    font-weight:600;
+    font-size:clamp(12px, 0.75vw + 0.45rem, 16px);
+    letter-spacing:1.5px;
+}
+
+/* última coluna arredonda o canto direito do "card" */
+td:last-child{
+    border-radius:0 8px 8px 0;
+}
+
+/* ================= FLIP (atualização de dado) ================= */
+
+/* animação de brilho aplicada momentaneamente quando um valor de célula muda */
+@keyframes destaque{
+    0%{ box-shadow:0 0 0 rgba(0,229,255,0); }
+    30%{ box-shadow:0 0 18px rgba(0,229,255,.55); }
+    100%{ box-shadow:0 0 0 rgba(0,229,255,0); }
+}
+
+/* classe aplicada via JS às células cujo valor mudou desde a última atualização */
+td.flip{
+    animation:destaque .9s ease-out;
+    border-radius:6px;
+}
+
+/* ================= STATUS ================= */
+
+/* "pílula"/badge que exibe o status do voo (Embarque, Em Voo, Concluída, Cancelado...) */
+.status{
+
+    font-family:'Orbitron',sans-serif;
+    font-weight:600;
+    font-size:clamp(10px, 0.6vw + 0.35rem, 14px);
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    display:inline-flex;
+    align-items:center;
+    gap:9px;
+    padding:6px 12px;
+    border-radius:20px;
+    background:rgba(255,255,255,.03);
+    box-shadow:inset 0 0 0 1px currentColor; /* a borda usa a cor de texto atual (herdada da classe de status) */
+    white-space:nowrap;
+
+}
+
+
+/* cada classe de status define a cor (currentColor) usada pelo badge acima */
+.embarque{  color:var(--embarque);  }
+.emvoo{     color:var(--emvoo);     }
+.concluida{ color:var(--concluida); }
+.cancelado{ color:var(--cancelado); }
+
+/* dentro de linha atrasada, o badge de status usa a cor amarela também */
+tr.atrasado .status{ color:var(--atrasado); }
+
+/* ================= CONTROLES (legenda + filtros) ================= */
+
+/* barra acima da tabela: de um lado a legenda do "Atraso", do outro os filtros */
+.controles{
+
+    position:relative;
+    z-index:2;
+
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:14px;
+
+    padding:clamp(4px,0.8vw,10px) clamp(6px,1vw,14px) clamp(14px,1.6vh,20px);
+
+}
+
+/* bolinha amarela + palavra "Atraso", para o usuário associar a cor da linha ao significado */
+.legenda-atraso{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    font-family:'Orbitron',sans-serif;
+    font-size:clamp(10px, 0.6vw + 0.35rem, 13px);
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    color:var(--muted);
+}
+
+.legenda-atraso .ponto{
+    width:10px;height:10px;
+    border-radius:50%;
+    background:var(--atrasado);
+    box-shadow:0 0 8px var(--atrasado);
+    display:inline-block;
+}
+
+/* cada grupo de filtro (Status / Período) fica lado a lado */
+.grupo-filtro{
+    display:inline-flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+}
+
+.grupo-filtro .rotulo-filtro{
+    font-family:'Orbitron',sans-serif;
+    font-size:clamp(10px, 0.6vw + 0.35rem, 12px);
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-right:2px;
+}
+
+/* caixa suspensa de filtro, no mesmo espírito visual do resto do HUD */
+.filtro-select{
+    appearance:none;
+    -webkit-appearance:none;
+    font-family:'Rajdhani',sans-serif;
+    font-weight:600;
+    font-size:clamp(11px, 0.6vw + 0.4rem, 14px);
+    letter-spacing:1px;
+    text-transform:uppercase;
+    color:var(--text);
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(0,225,255,.3);
+    border-radius:8px;
+    padding:6px 32px 6px 14px;
+    cursor:pointer;
+    transition:.2s;
+
+    /* seta customizada em ciano, desenhada via SVG embutido */
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300e5ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat:no-repeat;
+    background-position:right 10px center;
+    background-size:14px;
+}
+
+.filtro-select:hover,
+.filtro-select:focus{
+    border-color:rgba(0,229,255,.6);
+    background-color:rgba(0,229,255,.08);
+    outline:none;
+}
+
+.filtro-select option{
+    background:#03050a;
+    color:var(--text);
+}
+
+@media (max-width:600px){
+    .controles{
+        flex-direction:column;
+        align-items:flex-start;
+    }
+}
+
+/* ================= FOOTER ================= */
+
+/* rodapé fixo na parte inferior da tela, com informações de atualização */
+footer{
+
+    position:fixed;
+    bottom:0;
+    z-index:5;
+
+    width:100%;
+
+    background:rgba(4,9,15,.75);
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+    border-top:1px solid rgba(0,225,255,.15);
+
+    display:flex;
+    justify-content:space-between;   /* texto de intervalo de um lado, "última atualização" do outro */
+    flex-wrap:wrap;
+    gap:6px;
+
+    padding:clamp(9px,1.5vh,13px) clamp(16px,3vw,28px);
+
+    font-family:'Rajdhani',sans-serif;
+    font-size:clamp(11px, 0.8vw + 0.4rem, 15px);
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    font-weight:600;
+    color:var(--muted);
+
+}
+
+/* texto de "última atualização" em destaque na cor ciano */
+footer #ultima{
+    color:var(--cyan);
+}
+
+/* ================= CELULARES (telas pequenas) ================= */
+
+@media (max-width:600px){
+
+    /* empilha título e relógio verticalmente em telas pequenas */
+    header{
+        flex-direction:column;
+        align-items:flex-start;
+        text-align:left;
+    }
+
+    #relogio{
+        text-align:left;
+        width:100%;
+    }
+
+    /* transforma a tabela tradicional em uma lista de "cards" empilhados (comum em layouts responsivos) */
+    table, thead, tbody, th, td, tr{
+        display:block;
+    }
+
+    table{
+        min-width:0;
+        border-spacing:0;
+    }
+
+    /* esconde o cabeçalho original da tabela (os rótulos aparecerão via ::before em cada célula) */
+    thead tr{
+        position:absolute;
+        top:-9999px;
+        left:-9999px;
+    }
+
+    tbody tr{
+        margin-bottom:10px;
+        border-radius:10px;
+        overflow:hidden;
+        padding:6px 0;
+    }
+
+    /* cada célula vira uma "linha" própria, com o valor alinhado à direita */
+    td{
+        text-align:right;
+        padding-left:50%;            /* reserva metade da largura para o rótulo */
+        border-radius:0 !important;
+        position:relative;
+        white-space:normal;
+    }
+
+    /* mostra o rótulo da coluna (definido no atributo data-rotulo no HTML gerado pelo JS) à esquerda de cada célula */
+    td::before{
+        content:attr(data-rotulo);
+        position:absolute;
+        left:14px;
+        top:50%;
+        transform:translateY(-50%);
+        width:44%;
+        text-align:left;
+        font-family:'Orbitron',sans-serif;
+        font-weight:500;
+        letter-spacing:1px;
+        text-transform:uppercase;
+        font-size:.62rem;
+        color:var(--muted);
+    }
+
+    footer{
+        flex-direction:column;
+        text-align:center;
+    }
+
+    /* aumenta o espaço reservado para o footer, já que ele ocupa duas linhas em telas pequenas */
+    body{
+        padding-bottom:clamp(74px, 15vh, 104px);
+    }
+
+}
+
+/* ================= TABLETS ================= */
+
+@media (min-width:601px) and (max-width:1024px){
+
+    header h1{
+        font-size:clamp(20px, 3vw, 28px);
+        letter-spacing:3px;
+    }
+
+}
+
+/* ================= TVs / TELAS GRANDES ================= */
+
+/* em telas grandes (TVs de painel, por exemplo), aumenta a fonte base e o espaçamento do título */
+@media (min-width:1600px){
+
+    html{
+        font-size:clamp(20px, 1vw + 0.6vh, 30px);
+    }
+
+    header h1{
+        letter-spacing:7px;
+    }
+
+}
+
+/* em telas ainda maiores, aumenta ainda mais a fonte base */
+@media (min-width:2400px){
+
+    html{
+        font-size:clamp(26px, 1vw + 0.8vh, 40px);
+    }
+
+}
+
+/* respeita a preferência de acessibilidade do usuário por menos animação, desativando as animações */
+@media (prefers-reduced-motion:reduce){
+    td.flip, .moldura .scan, .pulso{ animation:none; }
+}
+
+</style>
+
+</head>
+
+<body>
+
+<!-- ================= CABEÇALHO: título do painel + relógio ================= -->
+<header>
+
+<div class="titulo">
+<span class="icone">✈</span>
+<h1>Painel <span>de Voos Solar</span></h1>
+<span class="pulso" title="Ao vivo"></span>
+</div>
+
+<div id="relogio">
+
+<!-- preenchidos dinamicamente pela função atualizarRelogio() -->
+<div id="hora"></div>
+
+<div id="dataAtual"></div>
+
+</div>
+
+</header>
+
+<!-- ================= CONTEÚDO PRINCIPAL: painel com a tabela de voos ================= -->
+<main>
+
+<div class="moldura">
+
+<!-- elementos puramente decorativos (cantos estilo HUD + linha de varredura) -->
+<span class="canto tl"></span>
+<span class="canto tr"></span>
+<span class="canto bl"></span>
+<span class="canto br"></span>
+<span class="scan"></span>
+
+<!-- barra de legenda (amarelo = atraso) e filtros de Status/Período -->
+<div class="controles">
+
+<span class="legenda-atraso"><span class="ponto"></span> Atraso</span>
+
+<div class="grupo-filtro">
+<span class="rotulo-filtro">Status</span>
+<select id="filtroStatusSelect" class="filtro-select">
+<option value="todos">Todos</option>
+<option value="embarque">Embarque</option>
+<option value="emvoo">Em Voo</option>
+<option value="concluida">Concluído</option>
+<option value="cancelado">Cancelado</option>
+</select>
+</div>
+
+<div class="grupo-filtro">
+<span class="rotulo-filtro">Período</span>
+<select id="filtroPeriodoSelect" class="filtro-select">
+<option value="7dias" selected>Últimos 7 dias</option>
+<option value="14dias">Últimos 14 dias</option>
+<option value="todos">Todo período</option>
+</select>
+</div>
+
+</div>
+
+<table>
+
+<thead>
+
+<tr>
+
+<th>Aeronave</th>
+<th>Horário Programado</th>
+<th>Data</th>
+<th>Horário de Saída</th>
+<th>Origem</th>
+<th>Destino</th>
+<th>Tempo Estimado de Voo</th>
+<th>Status</th>
+
+</tr>
+
+</thead>
+
+<!-- corpo da tabela: o conteúdo real das linhas é inserido/atualizado via JavaScript (função atualizar()) -->
+<tbody id="tabela">
+
+<tr>
+
+<!-- estado inicial exibido enquanto os dados ainda não chegaram do Google Sheets -->
+<td colspan="8" style="text-align:center;color:var(--muted);letter-spacing:2px;">
+
+Carregando voos...
+
+</td>
+
+</tr>
+
+</tbody>
+
+</table>
+
+</div>
+
+</main>
+
+<!-- ================= RODAPÉ: informações de atualização automática ================= -->
+<footer>
+
+<div>
+
+Atualização automática a cada 1 min
+
+</div>
+
+<div id="ultima">
+
+Última atualização: --
+
+</div>
+
+</footer>
+
+<script>
+
+/* URL do Google Apps Script publicado como Web App, que serve os dados da planilha em formato JSON */
+const URL="https://script.google.com/macros/s/AKfycbzO7MEKbwNvsRj1f6e3QIzbiRVWiz-5bm7x1v0TyzVx0eFZYPuZGlWCYUg43Vn7Dlnv/exec";
+
+/* guarda o último estado conhecido de cada voo (usado para detectar quais campos mudaram entre atualizações) */
+let ultimoEstado={};
+
+/* guarda a última resposta completa vinda da planilha, para poder re-filtrar (Status/Período)
+   sem precisar buscar os dados de novo a cada troca de filtro */
+let dadosBrutos=[];
+
+/* estado atual dos filtros escolhidos pelo usuário nos botões da barra de controles */
+let filtroStatus="todos";     // "todos" | "embarque" | "emvoo" | "concluida" | "cancelado"
+let filtroPeriodo="7dias";    // "7dias" | "14dias" | "todos"
+
+/* ================= Relógio ================= */
+
+/* atualiza a hora e a data exibidas no cabeçalho, formatadas no padrão brasileiro */
+function atualizarRelogio(){
+
+const agora=new Date();
+
+document.getElementById("hora").innerHTML=
+agora.toLocaleTimeString('pt-BR');
+
+document.getElementById("dataAtual").innerHTML=
+agora.toLocaleDateString('pt-BR',{
+weekday:'long',
+day:'2-digit',
+month:'long',
+year:'numeric'
+});
+
+}
+
+/* atualiza o relógio a cada segundo */
+setInterval(atualizarRelogio,1000);
+
+/* chamada imediata para não deixar o relógio em branco até o primeiro tick do intervalo */
+atualizarRelogio();
+
+/* ================= Status ================= */
+
+/* escapa caracteres especiais de HTML antes de inserir qualquer valor vindo da planilha
+   no innerHTML — evita que um "<", ">" ou "&" digitado no bot quebre o layout ou,
+   na pior hipótese, injete HTML/script no painel (XSS) */
+function escapeHtml(valor){
+    return String(valor)
+        .replace(/&/g,"&amp;")
+        .replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;")
+        .replace(/'/g,"&#39;");
+}
+
+/* converte o texto de status vindo da planilha (ex: "Em Embarque") na classe CSS correspondente,
+   usada para colorir o badge de status (.embarque, .emvoo, .concluida, .cancelado) */
+function classeStatus(status){
+
+status=(status||"").toLowerCase();
+
+if(status.indexOf("embarque")!==-1) return "embarque";
+
+if(status.indexOf("em voo")!==-1) return "emvoo";
+
+if(status.indexOf("conclu")!==-1) return "concluida";
+
+if(status.indexOf("cancel")!==-1) return "cancelado";
+
+return "";
+
+}
+
+/* ================= Regra de atraso (compara Horário Programado x Horário do Voo) ================= */
+
+/* converte uma string "HH:MM" (ou "HH:MM:SS") em número total de minutos desde 00:00,
+   para facilitar a comparação entre horários. Retorna null se o formato for inválido/vazio */
+function paraMinutos(horaStr){
+
+if(!horaStr) return null;
+
+const partes=String(horaStr).split(":").map(Number);
+
+if(partes.length<2 || isNaN(partes[0]) || isNaN(partes[1])) return null;
+
+return partes[0]*60+partes[1];
+
+}
+
+/*
+Retorna { atrasado: bool, statusExibido: string }
+- Se D (horarioVoo) estiver vazio: o voo ainda não decolou, usa o status da planilha (H) normalmente.
+- Se o status da planilha já for um status FINAL (Concluída/Cancelado): nunca reescreve para
+  "Em Voo" — só usa os horários para marcar se ele foi um voo atrasado (linha amarela).
+- Se D > B (Horário Programado): voo atrasou -> linha inteira fica amarela, mantém o status da planilha.
+- Se D <= B: voo saiu no horário ou antes -> status exibido vira "Em Voo".
+*/
+function calcularSituacao(voo){
+
+const programado=paraMinutos(voo.horarioProgramado);
+const real=paraMinutos(voo.horarioVoo);
+const statusPlanilha=voo.status;
+
+// sem horário real ou sem horário programado: não dá pra calcular atraso, mantém status original
+if(real===null || programado===null){
+    return { atrasado:false, statusExibido: statusPlanilha };
+}
+
+// status já é final (Concluída/Cancelado): preserva sempre, só marca atraso pelo horário
+const statusEhFinal = classeStatus(statusPlanilha)==="concluida" || classeStatus(statusPlanilha)==="cancelado";
+if(statusEhFinal){
+    return { atrasado: real>programado, statusExibido: statusPlanilha };
+}
+
+// decolou depois do horário programado -> atrasado
+if(real>programado){
+    return { atrasado:true, statusExibido: statusPlanilha };
+}
+
+// decolou no horário ou antes -> considera "Em Voo"
+return { atrasado:false, statusExibido:"Em Voo" };
+
+}
+
+/* ================= Regra de expiração (4h após o horário do voo) ================= */
+
+/* combina uma data "DD/MM/AAAA" com uma hora "HH:MM[:SS]" em um objeto Date do JavaScript.
+   Retorna null se a data estiver em formato inesperado */
+function parseDataHora(dataStr, horaStr){
+
+if(!dataStr || !horaStr) return null;
+
+const partesData = String(dataStr).split("/");
+
+if(partesData.length!==3) return null;
+
+const [dia,mes,ano] = partesData.map(Number);
+
+const partesHora = String(horaStr).split(":").map(Number);
+
+const h = partesHora[0]||0, m = partesHora[1]||0, s = partesHora[2]||0;
+
+if(!dia||!mes||!ano) return null;
+
+// mes-1 porque o construtor Date usa mês baseado em zero (0=janeiro)
+return new Date(ano, mes-1, dia, h, m, s);
+
+}
+
+/* verifica se a Data do voo está dentro do período escolhido nos filtros
+   ("Últimos 7 dias", "Últimos 14 dias" ou "Todo período") */
+function dentroDoPeriodo(voo){
+
+// "todo período" nunca filtra por data
+if(filtroPeriodo==="todos") return true;
+
+const dias = filtroPeriodo==="14dias" ? 14 : 7;
+
+// usa o horário real de decolagem se já existir, senão o horário programado
+const horarioReferencia = voo.horarioVoo || voo.horarioProgramado;
+
+const dataVoo = parseDataHora(voo.data, horarioReferencia);
+
+// se não foi possível calcular a data/hora, mantém o voo na lista por segurança
+if(!dataVoo) return true;
+
+const limite = new Date();
+limite.setDate(limite.getDate() - dias);
+
+return dataVoo >= limite;
+
+}
+
+/* decide se um voo ainda deve aparecer no painel:
+   1) a coluna "Painel" da planilha precisa estar marcada como "sim"
+   2) a Data do voo precisa estar dentro do período escolhido no filtro (7 dias / 14 dias / todo período) */
+function vooEstaAtivo(voo){
+
+// respeita o filtro de visibilidade definido manualmente na planilha (coluna Painel)
+if(String(voo.painel).trim().toLowerCase()!=="sim") return false;
+
+return dentroDoPeriodo(voo);
+
+}
+
+/* verifica se o status (já calculado por calcularSituacao) passa pelo filtro de Status escolhido */
+function statusPassaFiltro(situacao){
+if(filtroStatus==="todos") return true;
+return classeStatus(situacao.statusExibido)===filtroStatus;
+}
+
+/* ================= Atualização ================= */
+
+/* busca os dados atualizados na planilha (via Apps Script), filtra os voos ativos,
+   monta o HTML da tabela e destaca (efeito "flip") as células cujo valor mudou desde a última chamada */
+/* monta as linhas da tabela a partir de "dadosBrutos" (já em memória), aplicando os filtros de
+   Status e Período atualmente selecionados. Não faz nenhuma requisição — por isso pode ser chamada
+   direto ao clicar num botão de filtro, sem esperar o próximo ciclo de atualização */
+function renderizar(){
+
+// 1) visibilidade (Painel=Sim + período) e 2) situação/atraso, para então filtrar por Status
+const dados=dadosBrutos
+    .filter(vooEstaAtivo)
+    .map(voo=>({voo, situacao:calcularSituacao(voo)}))
+    .filter(item=>statusPassaFiltro(item.situacao));
+
+let html="";
+
+// mensagem exibida quando não há nenhum voo ativo no momento (ou nenhum bate com os filtros)
+if(dados.length==0){
+
+html=`
+
+<tr>
+
+<td colspan="8" style="text-align:center;color:var(--muted);letter-spacing:2px;">
+
+Nenhum voo disponível
+
+</td>
+
+</tr>
+
+`;
+
+}
+
+// novo mapa de estado que substituirá "ultimoEstado" ao final desta atualização
+const novoEstado={};
+
+dados.forEach((item,i)=>{
+
+const voo=item.voo;
+const situacao=item.situacao;
+
+// chave única para identificar o voo entre atualizações: usa o código do voo,
+// ou (se não houver código) uma combinação de aeronave + horário programado + índice na lista
+const chave=voo.codVoo || (voo.aeronave+"|"+voo.horarioProgramado+"|"+i);
+
+novoEstado[chave]={...voo, statusExibido:situacao.statusExibido, atrasado:situacao.atrasado};
+
+// estado anterior deste mesmo voo (se existir), usado para comparar campo a campo
+const anterior=ultimoEstado[chave];
+
+// para cada campo, verifica se mudou em relação à atualização anterior (ou se é a primeira vez que aparece)
+// essas flags decidem quais células recebem a classe "flip" (efeito de brilho de atualização)
+const mudouAeronave    = !anterior || anterior.aeronave!==voo.aeronave;
+const mudouProgramado  = !anterior || anterior.horarioProgramado!==voo.horarioProgramado;
+const mudouData        = !anterior || anterior.data!==voo.data;
+const mudouHorarioVoo  = !anterior || anterior.horarioVoo!==voo.horarioVoo;
+const mudouOrigem      = !anterior || anterior.origem!==voo.origem;
+const mudouDestino     = !anterior || anterior.destino!==voo.destino;
+const mudouTempo       = !anterior || anterior.tempoEstimado!==voo.tempoEstimado;
+const mudouCod         = !anterior || anterior.codVoo!==voo.codVoo;
+const mudouStatus      = !anterior || anterior.statusExibido!==situacao.statusExibido;
+
+// monta a linha <tr> do voo; a classe "atrasado" pinta a linha inteira de amarelo quando aplicável;
+// cada <td> recebe data-rotulo (usado no layout mobile) e, condicionalmente, a classe "flip"
+html+=`
+
+<tr class="${situacao.atrasado?'atrasado':''}" data-chave="${escapeHtml(chave)}">
+
+<td data-rotulo="Aeronave" class="${mudouAeronave?'flip':''}">${escapeHtml(voo.aeronave)}</td>
+
+<td data-rotulo="Horário Programado" class="${mudouProgramado?'flip':''}">${escapeHtml(voo.horarioProgramado||'—')}</td>
+
+<td data-rotulo="Data" class="${mudouData?'flip':''}">${escapeHtml(voo.data||'—')}</td>
+
+<td data-rotulo="Horário de Saída" class="${mudouHorarioVoo?'flip':''}">${escapeHtml(voo.horarioVoo||'—')}</td>
+
+<td data-rotulo="Origem" class="${mudouOrigem?'flip':''}">${escapeHtml(voo.origem||'—')}</td>
+
+<td data-rotulo="Destino" class="${mudouDestino?'flip':''}">${escapeHtml(voo.destino||'—')}</td>
+
+<td data-rotulo="Tempo Estimado de Voo" class="${mudouTempo?'flip':''}">${escapeHtml(voo.tempoEstimado||'—')}</td>
+
+<td data-rotulo="Status" class="${mudouStatus?'flip':''}">
+
+<span class="status ${classeStatus(situacao.statusExibido)}">${escapeHtml(situacao.statusExibido||'—')}</span>
+
+</td>
+
+</tr>
+
+`;
+
+});
+
+// substitui o estado antigo pelo novo, para comparação na próxima chamada de renderizar()
+ultimoEstado=novoEstado;
+
+// injeta todas as linhas montadas de uma vez no corpo da tabela
+document.getElementById("tabela").innerHTML=html;
+
+}
+
+/* busca os dados atualizados na planilha (via Apps Script) e repassa para renderizar() */
+async function atualizar(){
+
+try{
+
+// "?t=" + timestamp evita que o navegador use uma resposta em cache
+const resposta=await fetch(URL+"?t="+Date.now());
+
+dadosBrutos=await resposta.json();
+
+console.log(dadosBrutos);
+
+renderizar();
+
+// atualiza o horário exibido no rodapé com o momento desta sincronização bem-sucedida
+document.getElementById("ultima").innerHTML=
+"Última atualização: "+new Date().toLocaleTimeString('pt-BR');
+
+}catch{
+/* ================= erro de sincoronização ================= */
+
+// em caso de falha (rede, JSON inválido, etc.), mostra uma mensagem de status no lugar da tabela
+document.getElementById("tabela").innerHTML=`
+<tr>
+
+<td colspan="8" style="text-align:center;color:var(--cancelado);letter-spacing:2px;">
+
+Sincronizando Dados 
+
+</td>
+
+</tr>
+
+`;
+
+}
+
+}
+
+/* ================= Filtros (Status / Período) ================= */
+
+/* trocar o valor da caixa suspensa só atualiza o estado (filtroStatus/filtroPeriodo) e chama
+   renderizar() de novo — não busca dados na planilha, então o resultado aparece na hora */
+document.getElementById("filtroStatusSelect").addEventListener("change", (e)=>{
+    filtroStatus=e.target.value;
+    renderizar();
+});
+
+document.getElementById("filtroPeriodoSelect").addEventListener("change", (e)=>{
+    filtroPeriodo=e.target.value;
+    renderizar();
+});
+
+// primeira chamada assim que a página carrega, para não esperar 1 minuto pelos dados iniciais
+atualizar();
+
+// repete a atualização automaticamente a cada 60 segundos (60000 ms)
+setInterval(atualizar,60000);
+
+</script>
+
+</body>
+
+</html>
